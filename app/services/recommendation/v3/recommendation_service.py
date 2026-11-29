@@ -16,6 +16,7 @@ logger = logging.getLogger(__name__)
 
 def recommend(request: RecommendationRequest, *, now: datetime | None = None) -> RecommendationResponse:
     started = perf_counter()
+    use_live_clock = now is None
     now = now if now is not None else datetime.now(timezone.utc)
     if now.tzinfo is None:
         raise ValueError("now must be timezone-aware.")
@@ -39,7 +40,12 @@ def recommend(request: RecommendationRequest, *, now: datetime | None = None) ->
         else:
             output, llm_ms = service.generate(build_messages(request, now))
             attempts = 1
-            message, items, warnings = validate_output(output, request.event.start_date, local_now.date())
+            # 생성 중 현지 자정을 넘겼다면 지난 준비일을 제외한다. 주입된 시각은 고정한다.
+            validation_date = (
+                datetime.now(timezone.utc).astimezone(ZoneInfo(request.event.timezone)).date()
+                if use_live_clock else local_now.date()
+            )
+            message, items, warnings = validate_output(output, request.event.start_date, validation_date)
             response = RecommendationResponse(**common,
                 status=("PARTIAL" if warnings else "READY") if items else "EMPTY",
                 message=message, items=items, warnings=warnings,
