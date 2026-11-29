@@ -19,7 +19,6 @@ logger = logging.getLogger(__name__)
 
 
 def _validation_error_details(exc: ValidationError) -> list[dict]:
-    # attributes 같은 자유 키에는 개인 정보가 들어갈 수 있으므로 경로에서도 숨긴다.
     schema = RawLLMRecommendationOutputV2.model_json_schema(by_alias=True)
     field_names = set(schema.get("properties", {}))
     for definition in schema.get("$defs", {}).values():
