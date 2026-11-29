@@ -95,7 +95,6 @@ def build_few_shot_messages() -> list[dict[str, str]]:
 
 
 def build_recommendation_messages(request: RecommendationRequestV2) -> list[dict[str, str]]:
-    """정책과 출력 계약은 system에, 외부 입력은 user JSON에만 배치한다."""
     schema = LLMRecommendationOutputV2.model_json_schema(by_alias=True)
     payload = {
         "event": request.event.model_dump(mode="json", by_alias=True),
