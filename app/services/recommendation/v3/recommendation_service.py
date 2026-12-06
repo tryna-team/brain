@@ -16,7 +16,6 @@ logger = logging.getLogger(__name__)
 
 def recommend(request: RecommendationRequest, *, now: datetime | None = None) -> RecommendationResponse:
     started = perf_counter()
-    use_live_clock = now is None
     now = now if now is not None else datetime.now(timezone.utc)
     if now.tzinfo is None:
         raise ValueError("now must be timezone-aware.")
@@ -28,7 +27,6 @@ def recommend(request: RecommendationRequest, *, now: datetime | None = None) ->
     llm_ms = 0
     service = HarnessLLMService()
     try:
-        # 이미 지난 날짜/명시된 종료시각의 일정에는 새 준비 행동을 생성하지 않는다.
         end_date = request.event.end_date or request.event.start_date
         expired = end_date < local_now.date()
         if request.event.end_time is not None:
@@ -40,12 +38,7 @@ def recommend(request: RecommendationRequest, *, now: datetime | None = None) ->
         else:
             output, llm_ms = service.generate(build_messages(request, now))
             attempts = 1
-            # 생성 중 현지 자정을 넘겼다면 지난 준비일을 제외한다. 주입된 시각은 고정한다.
-            validation_date = (
-                datetime.now(timezone.utc).astimezone(ZoneInfo(request.event.timezone)).date()
-                if use_live_clock else local_now.date()
-            )
-            message, items, warnings = validate_output(output, request.event.start_date, validation_date)
+            message, items, warnings = validate_output(output, request.event.start_date, local_now.date())
             response = RecommendationResponse(**common,
                 status=("PARTIAL" if warnings else "READY") if items else "EMPTY",
                 message=message, items=items, warnings=warnings,

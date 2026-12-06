@@ -11,7 +11,8 @@ from app.core.upstage_retry import upstage_retry
 
 
 class EmbeddingService:
-    def __init__(self) -> None:
+    def __init__(self, *, dimension: int | None = None) -> None:
+        self.dimension = dimension if dimension is not None else settings.d102_embedding_dimension
         self.model = settings.upstage_query_embedding_model
         self.passage_model = settings.upstage_passage_embedding_model
         self.base_url = "https://api.upstage.ai/v1/embeddings"
@@ -36,7 +37,7 @@ class EmbeddingService:
         if (
             len(normalized) != len(embedding)
             or any(not math.isfinite(value) for value in normalized)
-            or len(normalized) != settings.d102_embedding_dimension
+            or len(normalized) != self.dimension
         ):
             raise BusinessException(ErrorCode.EMBEDDING_503)
 
