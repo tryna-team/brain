@@ -10,25 +10,26 @@ from app.core.config import settings
 from app.graph.neo4j_client import neo4j_client
 from app.graph.repositories.ontology_repo import OntologyRepo
 from app.services.recommendation.ontology_retrieval_service import activity_embedding_text
-from app.services.recommendation.v1.embedding_service import EmbeddingService
+from app.services.recommendation.embedding_service import EmbeddingService
 
 DATASET = "recommendation_meeting_v1"
 IDS = ["test_activity_meeting", "test_activity_social_meeting"]
 
 
-def save(tx, rows, model):
+def save(tx, rows, model, embedding_property="embedding"):
     count = tx.run("""
         UNWIND $rows AS row
         MATCH (a:Activity {activityId: row.id})
         WHERE a.isTestData = true AND a.testDataset = $dataset
-          AND a.status = 'ACTIVE' AND a.embedding IS NULL
+          AND a.status = 'ACTIVE' AND a[$embedding_property] IS NULL
           AND a.name = row.name
           AND coalesce(a.description, '') = row.description
           AND coalesce(a.aliases, []) = row.aliases
-        SET a.embedding = row.vector, a.embeddingModel = $model,
+        SET a += row.vector_properties, a.embeddingModel = $model,
             a.embeddingUpdatedAt = datetime()
         RETURN count(a) AS updated
-    """, rows=rows, dataset=DATASET, model=model).single()["updated"]
+    """, rows=[{**row, "vector_properties": {embedding_property: row["vector"]}} for row in rows],
+        dataset=DATASET, model=model, embedding_property=embedding_property).single()["updated"]
     if count != len(rows):
         raise ValueError("Targets changed during embedding; transaction rolled back.")
     return count
@@ -49,10 +50,11 @@ def main():
             RETURN a.activityId AS id, a.name AS name,
                    coalesce(a.description, '') AS description,
                    coalesce(a.aliases, []) AS aliases,
-                   a.embedding IS NOT NULL AS hasEmbedding,
-                   size(a.embedding) AS dimensions, a.embeddingModel AS model
+                   a[$embedding_property] IS NOT NULL AS hasEmbedding,
+                   size(a[$embedding_property]) AS dimensions, a.embeddingModel AS model
             ORDER BY id
-        """, ids=IDS, dataset=DATASET, database_=settings.neo4j_database, routing_="r")
+        """, ids=IDS, dataset=DATASET, embedding_property=settings.ontology_embedding_property,
+            database_=settings.neo4j_database, routing_="r")
         targets = [dict(r) for r in records]
         if len(targets) != 2 or {r['id'] for r in targets} != set(IDS):
             raise ValueError("Expected exactly two distinct ACTIVE test activities.")
@@ -73,7 +75,7 @@ def main():
             rows.append({**target, "vector": vector})
         if rows:
             with driver.session(database=settings.neo4j_database) as session:
-                count = session.execute_write(save, rows, embedder.passage_model)
+                count = session.execute_write(save, rows, embedder.passage_model, settings.ontology_embedding_property)
             print(f"Saved embeddings for {count} test activities.")
         else:
             print("Both test activities already have compatible embeddings; no writes.")

@@ -45,34 +45,52 @@ class OntologyRepo:
 
     def find_activities(self, vector):
         self.validate_index()
-        rows = self._read("""
-            CALL db.index.vector.queryNodes($index_name, $top_k, $vector)
-            YIELD node, score
-            WHERE node:Activity AND node.status = 'ACTIVE'
-              AND node.embeddingModel = $passage_model
-              AND score >= $min_score
-            RETURN node.activityId AS activity_id, node.name AS name,
-                   node.description AS description, coalesce(node.aliases, []) AS aliases,
-                   max(score) AS score
-            ORDER BY score DESC, activity_id
-            LIMIT $limit
-        """, index_name=self.config.ontology_activity_index,
-            top_k=self.config.ontology_search_top_k, vector=vector,
-            passage_model=self.config.upstage_passage_embedding_model,
-            min_score=self.config.ontology_candidate_min_score,
-            limit=self.config.ontology_candidate_limit)
-        try:
-            return [ActivityCandidate.model_validate(dict(row)) for row in rows]
-        except ValidationError:
-            raise OntologyLookupError("INVALID_GRAPH_DATA") from None
+        window = self.config.ontology_search_top_k
+        maximum = self.config.ontology_search_max_top_k
+        candidates_by_id = {}
+        while True:
+            rows = self._read("""
+                CALL db.index.vector.queryNodes($index_name, $top_k, $vector)
+                YIELD node, score
+                WITH collect({node: node, score: score}) AS neighbors
+                RETURN size(neighbors) AS retrieved_count,
+                    [item IN neighbors
+                     WHERE item.node:Activity AND item.node.status = 'ACTIVE'
+                       AND item.node.embeddingModel = $passage_model
+                       AND item.score >= $min_score |
+                     {activity_id: item.node.activityId, name: item.node.name,
+                      description: item.node.description,
+                      aliases: coalesce(item.node.aliases, []), score: item.score}]
+                    AS candidates
+            """, index_name=self.config.ontology_activity_index, top_k=window, vector=vector,
+                passage_model=self.config.upstage_passage_embedding_model,
+                min_score=self.config.ontology_candidate_min_score)
+            try:
+                row = rows[0]
+                count = row['retrieved_count']
+                if type(count) is not int or count < 0 or count > window:
+                    raise ValueError('Invalid search count.')
+                for raw in row['candidates']:
+                    candidate = ActivityCandidate.model_validate(dict(raw))
+                    old = candidates_by_id.get(candidate.activity_id)
+                    if old is None or candidate.score > old.score:
+                        candidates_by_id[candidate.activity_id] = candidate
+            except (ValidationError, ValueError, TypeError, KeyError, IndexError):
+                raise OntologyLookupError('INVALID_GRAPH_DATA') from None
+            candidates = sorted(candidates_by_id.values(), key=lambda c: (-c.score, c.activity_id))
+            if len(candidates) >= self.config.ontology_candidate_limit or count < window:
+                return candidates[:self.config.ontology_candidate_limit]
+            if window >= maximum:
+                # 제한에 막힌 불완전 검색을 NO_MATCH로 오인하지 않는다.
+                raise OntologyLookupError('SEARCH_WINDOW_EXHAUSTED')
+            window = min(window * 2, maximum)
 
     def find_actions(self, activity_ids, owner_id):
         if not activity_ids:
             return []
         rows = self._read("""
             UNWIND $activity_ids AS activity_id
-            CALL {
-                WITH activity_id
+            CALL (activity_id) {
                 MATCH (activity:Activity {activityId: activity_id})
                       <-[:APPLIES_TO]-(rule:PreparationRule)-[:SUGGESTS]->(action:Action)
                 WHERE activity.status = 'ACTIVE' AND rule.status = 'APPROVED'

@@ -7,7 +7,7 @@ from app.graph.neo4j_client import neo4j_client
 from app.graph.repositories.ontology_repo import OntologyLookupError, OntologyRepo
 from app.schemas.recommendation.ontology import RetrievalResult
 from app.schemas.recommendation.v3.recommendation import EventInput
-from app.services.recommendation.v1.embedding_service import EmbeddingService
+from app.services.recommendation.embedding_service import EmbeddingService
 
 logger = logging.getLogger(__name__)
 
