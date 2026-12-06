@@ -44,14 +44,35 @@ class Settings(BaseSettings):
 
     upstage_api_key: str | None = None
     upstage_api_key_multi: str | None = None
-    upstage_query_embedding_model: str = "solar-embedding-1-large-query"
-    upstage_passage_embedding_model: str = "solar-embedding-1-large-passage"
+    upstage_query_embedding_model: str = "solar-embedding-2-query"
+    upstage_passage_embedding_model: str = "solar-embedding-2-passage"
     upstage_embedding_timeout_seconds: float = Field(default=10.0, gt=0)
     upstage_chat_model: str = "solar-pro3"
     upstage_chat_timeout_seconds: float = Field(default=20.0, gt=0)
 
 
     d102_embedding_dimension: int = 4096
+    # 온톨로지 검색의 초기 제안값. 실제 인덱스 및 평가 결과에 맞춰 조정한다.
+    ontology_activity_index: str = "activity_embedding_idx"
+    ontology_embedding_property: str = "embedding"
+    ontology_embedding_dimension: int = Field(default=1024, gt=0)
+    ontology_candidate_min_score: float = Field(default=0.60, ge=0, le=1)
+    ontology_match_min_score: float = Field(default=0.85, ge=0, le=1)
+    ontology_match_min_margin: float = Field(default=0.08, gt=0, le=1)
+    ontology_candidate_limit: int = Field(default=5, ge=2, le=20)
+    ontology_search_top_k: int = Field(default=50, ge=2, le=1000)
+    ontology_search_max_top_k: int = Field(default=1000, ge=2, le=10000)
+    ontology_actions_per_activity: int = Field(default=20, ge=1, le=100)
+
+    @model_validator(mode="after")
+    def validate_ontology_search(self) -> "Settings":
+        if self.ontology_candidate_min_score > self.ontology_match_min_score:
+            raise ValueError("Candidate threshold must not exceed match threshold.")
+        if self.ontology_search_top_k < self.ontology_candidate_limit:
+            raise ValueError("Search top-k must cover the candidate limit.")
+        if self.ontology_search_max_top_k < self.ontology_search_top_k:
+            raise ValueError("Maximum search window must cover initial top-k.")
+        return self
     d102_event_type_min_score: float = Field(ge=0.0, le=1.0)
     d102_context_min_score: float = Field(ge=0.0, le=1.0)
     d102_place_type_min_score: float = Field(ge=0.0, le=1.0)

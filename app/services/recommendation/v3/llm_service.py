@@ -1,5 +1,5 @@
-"""기존 Upstage 설정·키 풀을 재사용하는 1회 호출 경로. 도구·재생성·재시도 없음."""
 import logging
+import json
 import re
 from time import perf_counter
 
@@ -9,12 +9,12 @@ from pydantic import ValidationError
 from app.core.config import settings
 from app.core.upstage_key_pool import upstage_key_pool
 from app.schemas.recommendation.v3.recommendation import RawHarnessOutput
+from app.services.recommendation.v3.error_diagnostics import provider_error_details
 
 logger = logging.getLogger(__name__)
 
 
 def normalize_json_content(content: str) -> tuple[str, str]:
-    """응답 전체를 감싼 코드 펜스만 제거한다. 본문 추출·JSON 복구는 하지 않는다."""
     text = content.strip()
     fenced = re.fullmatch(r"```(?:json)?[ \t]*\r?\n(.*?)\r?\n```", text, re.DOTALL | re.IGNORECASE)
     if fenced:
@@ -48,10 +48,17 @@ class HarnessLLMService:
                 timeout=self.timeout,
             )
             response.raise_for_status()
-        except requests.Timeout:
-            raise HarnessError("TIMEOUT", "LLM request timed out.", duration_ms=int((perf_counter()-started)*1000)) from None
-        except requests.RequestException:
-            raise HarnessError("REQUEST_FAILED", "LLM request failed.", duration_ms=int((perf_counter()-started)*1000)) from None
+        except requests.RequestException as exc:
+            duration = int((perf_counter()-started)*1000)
+            code = "TIMEOUT" if isinstance(exc, requests.Timeout) else "REQUEST_FAILED"
+            status = exc.response.status_code if exc.response is not None else None
+            logger.warning(
+                "harness_request_failure code=%s exceptionType=%s httpStatus=%s durationMs=%d providerError=%s",
+                code, type(exc).__name__, status, duration,
+                json.dumps(provider_error_details(exc.response, api_key=key, messages=messages), ensure_ascii=True),
+            )
+            message = "LLM request timed out." if code == "TIMEOUT" else "LLM request failed."
+            raise HarnessError(code, message, duration_ms=duration) from None
         duration = int((perf_counter()-started)*1000)
         try:
             choice = response.json()["choices"][0]
@@ -67,7 +74,6 @@ class HarnessLLMService:
         try:
             return RawHarnessOutput.model_validate_json(normalized), duration
         except ValidationError as exc:
-            # 입력값, 자유 키, 예외 원문 및 모델 출력은 운영 로그에 남기지 않는다.
             logger.warning("harness_schema_failure types=%s format=%s contentLength=%d",
                            sorted({e['type'] for e in exc.errors(include_input=False, include_context=False)}),
                            output_format, len(content))
