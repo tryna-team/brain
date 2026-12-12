@@ -28,7 +28,6 @@ def main():
         repo = OntologyRepo(neo4j_client.driver, settings)
         repo.validate_index()
         if args.search:
-            # 검색은 날짜를 사용하지 않는다. API 계약과 분리된 읽기 전용 점검 입력이다.
             event = EventInput(title=args.search, startDate="2000-01-01")
             result = OntologyRetrievalService(repository=repo).search(event, args.owner_id)
             print(result.model_dump_json(indent=2))

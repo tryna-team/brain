@@ -20,7 +20,7 @@ def offset_days(remind: str) -> int:
     return int(match[1]) * (7 if match[2] == "주" else 1)
 
 
-def validate_output(output: RawHarnessOutput, start_date: date, today: date):
+def validate_output(output: RawHarnessOutput, start_date: date, today: date, *, retained_indices: list[int] | None = None):
     if not output.items:
         if output.message is not None:
             raise HarnessError("INVALID_OUTPUT", "Empty items require a null message.")
@@ -53,6 +53,8 @@ def validate_output(output: RawHarnessOutput, start_date: date, today: date):
             warnings.append(Issue(code="ITEM_LIMIT", message="An item beyond the limit of four was omitted."))
             continue
         items.append(RecommendationItem(id=uuid4(), title=item.title, due_date=due))
+        if retained_indices is not None:
+            retained_indices.append(index)
     if structurally_valid == 0:
         raise HarnessError("INVALID_OUTPUT", "All generated items failed validation.")
     message = ("일정에 맞는 준비라면 확인해요!" if warnings else output.message) if items else None

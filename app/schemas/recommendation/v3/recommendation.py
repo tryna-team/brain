@@ -98,6 +98,8 @@ class RecommendationRequest(Model):
     def identity(self):
         if (self.temp_event_id is None) == (self.event_id is None):
             raise ValueError("Exactly one of tempEventId and eventId is required.")
+        if self.owner_id == 'GLOBAL':
+            raise ValueError('GLOBAL is reserved and cannot be an owner ID.')
         return self
 
 
@@ -111,12 +113,30 @@ class HarnessItem(Model):
     title: str = Field(min_length=1, strict=True)
     remind: str = Field(min_length=1, strict=True)
 
+    # Defer semantic knowledge validation so usable recommendations survive errors.
+    activity: JsonValue = None
+    action: JsonValue = None
+    candidateKey: JsonValue = None
+    proposal: JsonValue = None
+
+
+class RecommendationActivity(Model):
+    activity_id: str | None = Field(default=None, alias="activityId",
+        description="조회로 확인된 기존 Activity ID. 신규 제안은 저장 여부와 관계없이 null.")
+    name: str
+    description: str | None = None
+    resolution: Literal["EXISTING", "NEW"]
+
 
 class RecommendationItem(Model):
     id: UUID
     title: str = Field(min_length=1)
     due_date: date = Field(alias="dueDate")
     due_time: None = Field(default=None, alias="dueTime")
+    source: Literal["NEO4J", "LLM", "UNKNOWN"] = Field(default="UNKNOWN",
+        description="NEO4J: 조회 후보 선택, LLM: 신규 추천 생성, UNKNOWN: 저장용 지식 검증 실패. 저장 성공 여부와는 별개.")
+    activity: RecommendationActivity | None = Field(default=None,
+        description="추천에 연결된 검증된 활동. 검증 실패 시 null.")
 
 
 class Issue(Model):
