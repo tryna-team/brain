@@ -1,5 +1,3 @@
-"""Embedding 2 기반 공통 query/passage 임베딩 서비스."""
-
 import math
 import requests
 

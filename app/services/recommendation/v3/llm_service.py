@@ -44,7 +44,8 @@ class HarnessLLMService:
             response = requests.post(
                 "https://api.upstage.ai/v1/chat/completions",
                 headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"},
-                json={"model": self.model, "messages": messages, "stream": False},
+                json={"model": self.model, "messages": messages, "stream": False,
+                      "response_format": {"type": "json_object"}},
                 timeout=self.timeout,
             )
             response.raise_for_status()
@@ -74,7 +75,20 @@ class HarnessLLMService:
         try:
             return RawHarnessOutput.model_validate_json(normalized), duration
         except ValidationError as exc:
-            logger.warning("harness_schema_failure types=%s format=%s contentLength=%d",
-                           sorted({e['type'] for e in exc.errors(include_input=False, include_context=False)}),
-                           output_format, len(content))
+            if any(e['type'] == 'json_invalid' for e in exc.errors(include_input=False)):
+                try:
+                    json.loads(normalized)
+                except json.JSONDecodeError as parse_error:
+                    logger.warning(
+                        "harness_json_failure line=%d column=%d position=%d reason=%s",
+                        parse_error.lineno, parse_error.colno, parse_error.pos, parse_error.msg,
+                    )
+            fields = {'message', 'items'}
+            errors = [{
+                'loc': [part if isinstance(part, int) or part in fields else '<unknown_field>'
+                        for part in e['loc']],
+                'type': e['type'],
+            } for e in exc.errors(include_input=False, include_context=False, include_url=False)]
+            logger.warning("harness_schema_failure errors=%s format=%s contentLength=%d",
+                           json.dumps(errors[:20]), output_format, len(content))
             raise HarnessError("INVALID_OUTPUT", "LLM output does not match the harness contract.", duration_ms=duration) from None
