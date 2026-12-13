@@ -45,3 +45,17 @@ def test_index_validation_accepts_neo4j_uppercase_similarity():
         def run(self, *args, **kwargs):
             return Result()
     module.indexes(Session(), 4096)
+
+
+def test_backfill_keeps_d102_dimension_after_common_service_migration(monkeypatch):
+    from types import SimpleNamespace
+    from unittest.mock import Mock
+    from app.services.recommendation import embedding_service
+
+    factory = Mock()
+    monkeypatch.setattr(embedding_service, 'EmbeddingService', factory)
+    session = Mock()
+    session.run.return_value.data.return_value = []
+    settings = SimpleNamespace(upstage_passage_embedding_model='solar-embedding-1-large-passage', d102_embedding_dimension=4096)
+    module.embed(session, settings)
+    factory.assert_called_once_with(dimension=4096)

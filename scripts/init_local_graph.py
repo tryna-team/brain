@@ -107,7 +107,7 @@ def seed(session, root):
 
 
 def embed(session, settings):
-    from app.services.recommendation.v1.embedding_service import EmbeddingService
+    from app.services.recommendation.embedding_service import EmbeddingService
     from app.core.upstage_key_pool import upstage_key_pool
     model = settings.upstage_passage_embedding_model
     dim = settings.d102_embedding_dimension
@@ -124,7 +124,7 @@ def embed(session, settings):
     print(f'embedding pending: {len(rows)}', flush=True)
     if rows and not upstage_key_pool.is_configured:
         raise RuntimeError('UPSTAGE_API_KEY가 필요합니다. 로컬 .env.local에 설정하세요.')
-    service = EmbeddingService()
+    service = EmbeddingService(dimension=dim)
     for row in rows:
         vector = service.embed_passage(row['text'])
         if len(vector) != dim or not all(math.isfinite(x) for x in vector):
