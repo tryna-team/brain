@@ -128,9 +128,14 @@ class KnowledgeRepo:
             return existing_id
         name_key = normalized_name(choice['name'])
         # 수동 등록 노드는 ID가 달라도 동일 이름이면 재사용한다. 의미 유사성 병합은 수동 승인 단계다.
-        rows = list(tx.run(f'''MATCH (n:{label})
-            WHERE n.canonicalName = $name OR toLower(trim(n.name)) = $name
-            RETURN n.{id_property} AS id, n.status AS status''', name=name_key))
+        candidates = tx.run(f'''MATCH (n:{label})
+            WHERE n.canonicalName = $name OR n.canonicalName IS NULL
+            RETURN n.{id_property} AS id, n.status AS status,
+                   n.canonicalName AS canonical, n.name AS name''', name=name_key)
+        # Legacy names must use exactly the same Unicode/case/whitespace rules.
+        # Read-only fallback: never merge ambiguous legacy nodes automatically.
+        rows = [row for row in candidates if row['canonical'] == name_key or
+                (isinstance(row['name'], str) and normalized_name(row['name']) == name_key)]
         if rows:
             if len(rows) != 1 or not rows[0]['id'] or rows[0]['status'] not in ('ACTIVE', 'PENDING'):
                 raise KnowledgeWriteError('KNOWLEDGE_AMBIGUOUS_DUPLICATE')

@@ -7,19 +7,6 @@ from pydantic import ValidationError
 from app.schemas.recommendation.v3.recommendation import HarnessItem, Issue, RawHarnessOutput, RecommendationItem
 from app.services.recommendation.v3.llm_service import HarnessError
 
-DAY_NAMES = {"당일": 0, "하루 전": 1, "이틀 전": 2, "일주일 전": 7}
-
-
-def offset_days(remind: str) -> int:
-    text = " ".join(remind.split())
-    if text in DAY_NAMES:
-        return DAY_NAMES[text]
-    match = re.fullmatch(r"([1-9][0-9]{0,3})\s*(일|주)\s*전", text)
-    if not match:
-        raise ValueError("Unsupported relative date.")
-    return int(match[1]) * (7 if match[2] == "주" else 1)
-
-
 def validate_output(output: RawHarnessOutput, start_date: date, today: date, *, retained_indices: list[int] | None = None):
     if not output.items:
         if output.message is not None:
@@ -36,7 +23,7 @@ def validate_output(output: RawHarnessOutput, start_date: date, today: date, *, 
             item = HarnessItem.model_validate(raw)
             if any(char in item.title for char in ('·', 'ㆍ', '\n', '|')):
                 raise ValueError("Invalid title punctuation.")
-            due = start_date - timedelta(days=offset_days(item.remind))
+            due = start_date - timedelta(days=item.offset_days)
         except (ValidationError, ValueError, OverflowError):
             warnings.append(Issue(code="INVALID_ITEM", message=f"Item at index {index} failed validation."))
             continue

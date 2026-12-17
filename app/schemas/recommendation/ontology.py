@@ -23,6 +23,7 @@ class RuleActionCandidate(SearchModel):
     version: int = Field(ge=1)
     source_type: Literal["CURATED", "LLM_PROPOSED", "REVIEWED_LLM"]
     timing_rule: str = Field(min_length=1)
+    offset_days: int | None = Field(default=None, ge=0)
     condition_code: str | None = Field(default=None, min_length=1)
     importance: int | None = None
     action_id: str = Field(min_length=1)

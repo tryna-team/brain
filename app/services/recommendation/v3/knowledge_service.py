@@ -1,4 +1,3 @@
-"""검증된 추천과 연결된 재사용 지식만 저장 계획으로 변환한다."""
 import json
 import logging
 
@@ -7,7 +6,6 @@ from pydantic import ValidationError
 from app.schemas.recommendation.knowledge import ItemKnowledge
 from app.services.recommendation.v3.candidates import candidate_map
 from app.schemas.recommendation.v3.recommendation import Issue, RecommendationActivity
-from app.services.recommendation.v3.result_service import offset_days
 
 
 logger = logging.getLogger(__name__)
@@ -29,12 +27,21 @@ def log_knowledge_validation_failure(request, exc):
         fields = {'items', 'activity', 'action', 'proposal',
                   'activity_id', 'action_id', 'name', 'description', 'item_index',
                   'activity_ref', 'action_ref', 'candidateKey', 'timing_rule',
-                  'offset_days', 'condition_code'}
+                  'offsetDays', 'offset_days', 'condition_code'}
         errors = []
         for error in exc.errors(include_input=False, include_context=False, include_url=False):
             loc = [part if isinstance(part, int) or part in fields else '<unknown_field>'
                    for part in error['loc']]
             detail = {'loc': ['items', getattr(exc, 'item_index', 0), *loc], 'type': error['type']}
+            reasons = {
+                'knowledge_mixed_selection': 'Candidate selection cannot include new knowledge.',
+                'knowledge_missing_new_fields': 'New recommendations require activity, action and offsetDays.',
+            }
+            if error['type'] in reasons:
+                detail['reason'] = reasons[error['type']]
+            if hasattr(exc, 'field_states'):
+                detail['fieldStates'] = exc.field_states
+                detail['candidateKeyKnown'] = exc.candidate_key_known
             errors.append(detail)
     elif isinstance(exc, KnowledgeValidationError):
         errors = [{'loc': exc.loc, 'type': 'knowledge_rule_error',
@@ -56,10 +63,16 @@ def validate_knowledge(retrieval, output_items, retained_indices, event):
     for index in retained_indices:
         raw = output_items[index]
         try:
-            item = ItemKnowledge.model_validate({key: value for key, value in raw.items() if key not in ('title', 'remind')})
+            item = ItemKnowledge.model_validate({key: value for key, value in raw.items() if key != 'title'})
         except ValidationError as exc:
             # Keep the item position without copying sensitive error input/context.
             exc.item_index = index
+            exc.field_states = {key: ('missing' if key not in raw else 'null' if raw[key] is None
+                                      else 'object' if isinstance(raw[key], dict)
+                                      else 'string' if isinstance(raw[key], str) else 'other')
+                                for key in ('candidateKey', 'activity', 'action', 'offsetDays', 'proposal')}
+            key = raw.get('candidateKey')
+            exc.candidate_key_known = isinstance(key, str) and key.strip() in candidates
             raise
         def fail(message, field):
             raise KnowledgeValidationError(message, ['items', index, field])
@@ -69,6 +82,10 @@ def validate_knowledge(retrieval, output_items, retained_indices, event):
                 fail('Candidate key was not provided for this request.', 'candidateKey')
             if not condition_satisfied(candidate.condition_code, event):
                 fail('Rule condition is not confirmed.', 'candidateKey')
+            if candidate.timing_rule != 'BEFORE_EVENT' or candidate.offset_days is None:
+                fail('Candidate rule has no supported timing offset.', 'candidateKey')
+            if raw.get('offsetDays') != candidate.offset_days:
+                fail('Offset does not match the selected rule timing offset.', 'candidateKey')
             # The complete relationship comes from retrieval, never model-supplied IDs.
             continue
         if item.activity.activity_id is not None and item.activity.activity_id not in available_activities:
@@ -78,12 +95,10 @@ def validate_knowledge(retrieval, output_items, retained_indices, event):
         proposal = item.proposal
         if proposal is None:
             continue
-        if proposal.offset_days != offset_days(raw['remind']):
-            fail('Rule timing does not match the recommendation.', 'proposal')
         if not condition_satisfied(proposal.condition_code, event):
             fail('Proposal condition is not confirmed.', 'proposal')
         rows.append(dict(activity=item.activity.model_dump(), action=item.action.model_dump(),
-                         rule=proposal.model_dump()))
+                         rule={**proposal.model_dump(), 'offset_days': item.offsetDays}))
     return rows
 
 
@@ -142,15 +157,16 @@ def attach_item_metadata(items, output, retrieval, retained_indices, event):
         except (ValidationError, ValueError, TypeError, KeyError):
             continue  # UNKNOWN/null defaults; usable text remains visible.
         raw = output.items[index]
-        if raw.get('candidateKey') is not None:
-            selected = candidates[raw['candidateKey']]
+        validated = ItemKnowledge.model_validate({key: value for key, value in raw.items()
+            if key != 'title'})
+        if validated.candidateKey is not None:
+            selected = candidates[validated.candidateKey]
             activity = activities[selected.activity_id]
             public_item.source = 'NEO4J'
             public_item.activity = RecommendationActivity(activity_id=activity.activity_id,
                 name=activity.name, description=activity.description, resolution='EXISTING')
         else:
-            selected = ItemKnowledge.model_validate({key: value for key, value in raw.items()
-                if key not in ('title', 'remind')}).activity
+            selected = validated.activity
             public_item.source = 'LLM'
             if selected.activity_id is not None:
                 activity = activities[selected.activity_id]
@@ -159,3 +175,28 @@ def attach_item_metadata(items, output, retrieval, retained_indices, event):
             else:
                 public_item.activity = RecommendationActivity(name=selected.name,
                     description=selected.description, resolution='NEW')
+
+
+def normalize_candidate_output(output, retrieval, event):
+    """Use database timing for valid existing candidates before date filtering."""
+    normalized = output.model_copy(deep=True)
+    candidates = candidate_map(retrieval)
+    for raw in normalized.items:
+        if not isinstance(raw, dict):
+            continue
+        try:
+            item = ItemKnowledge.model_validate({key: value for key, value in raw.items()
+                if key != 'title'})
+        except ValidationError:
+            continue
+        if item.candidateKey is None:
+            continue
+        candidate = candidates.get(item.candidateKey)
+        if (candidate is None or not condition_satisfied(candidate.condition_code, event)
+                or candidate.timing_rule != 'BEFORE_EVENT' or candidate.offset_days is None):
+            continue
+        raw['candidateKey'] = item.candidateKey
+        raw.pop('activity', None)
+        raw.pop('action', None)
+        raw['offsetDays'] = candidate.offset_days
+    return normalized

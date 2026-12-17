@@ -111,7 +111,7 @@ class RawHarnessOutput(Model):
 class HarnessItem(Model):
     model_config = ConfigDict(populate_by_name=True, str_strip_whitespace=True, extra="forbid")
     title: str = Field(min_length=1, strict=True)
-    remind: str = Field(min_length=1, strict=True)
+    offset_days: int = Field(alias="offsetDays", ge=0, strict=True)
 
     # Defer semantic knowledge validation so usable recommendations survive errors.
     activity: JsonValue = None

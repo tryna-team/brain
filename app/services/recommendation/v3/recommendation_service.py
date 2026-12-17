@@ -11,7 +11,7 @@ from app.services.recommendation.v3.llm_service import HarnessError, HarnessLLMS
 from app.services.recommendation.v3.prompt import build_messages
 from app.services.recommendation.v3.result_service import validate_output
 from app.services.recommendation.ontology_retrieval_service import OntologyRetrievalService
-from app.services.recommendation.v3.knowledge_service import process_knowledge, attach_item_metadata
+from app.services.recommendation.v3.knowledge_service import process_knowledge, attach_item_metadata, normalize_candidate_output
 from app.graph.repositories.knowledge_repo import KnowledgeRepo
 from app.graph.neo4j_client import neo4j_client
 from app.core.config import settings
@@ -51,6 +51,7 @@ def recommend(request: RecommendationRequest, *, now: datetime | None = None) ->
                 datetime.now(timezone.utc).astimezone(ZoneInfo(request.event.timezone)).date()
                 if use_live_clock else local_now.date()
             )
+            output = normalize_candidate_output(output, retrieval, request.event)
             retained_indices = []
             message, items, warnings = validate_output(output, request.event.start_date, validation_date,
                                                        retained_indices=retained_indices)
@@ -60,7 +61,6 @@ def recommend(request: RecommendationRequest, *, now: datetime | None = None) ->
                 warnings.extend(process_knowledge(request, output, retrieval, retained_indices,
                     lambda: KnowledgeRepo(neo4j_client.driver, settings)))
             else:
-                # 저장 중지 상태에서도 LLM 참조는 검증한다.
                 from app.services.recommendation.v3.knowledge_service import validate_knowledge, log_knowledge_validation_failure
                 from pydantic import ValidationError
                 try:

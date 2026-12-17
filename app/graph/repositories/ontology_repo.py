@@ -100,14 +100,14 @@ class OntologyRepo:
                 RETURN activity.activityId AS activity_id_result,
                        rule.ruleId AS rule_id, rule.name AS rule_name, rule.ownerId AS owner_id,
                        rule.version AS version, rule.sourceType AS source_type,
-                       rule.timingRule AS timing_rule, rule.conditionCode AS condition_code,
+                       rule.timingRule AS timing_rule, rule.offsetDays AS offset_days, rule.conditionCode AS condition_code,
                        rule.importance AS importance,
                        action.actionId AS action_id, action.name AS action_name,
                        action.description AS description, action.messageTemplate AS message_template,
                        coalesce(action.templateSlots, []) AS template_slots
             }
             RETURN activity_id_result AS activity_id, rule_id, rule_name, owner_id,
-                   version, source_type, timing_rule, condition_code, importance,
+                   version, source_type, timing_rule, offset_days, condition_code, importance,
                    action_id, action_name, description, message_template, template_slots
             ORDER BY activity_id, coalesce(importance, 0) DESC, rule_id, action_id
         """, activity_ids=list(dict.fromkeys(activity_ids)),
