@@ -63,6 +63,7 @@ class Settings(BaseSettings):
     ontology_search_top_k: int = Field(default=50, ge=2, le=1000)
     ontology_search_max_top_k: int = Field(default=1000, ge=2, le=10000)
     ontology_actions_per_activity: int = Field(default=20, ge=1, le=100)
+    recommendation_knowledge_write_enabled: bool = True
 
     @model_validator(mode="after")
     def validate_ontology_search(self) -> "Settings":

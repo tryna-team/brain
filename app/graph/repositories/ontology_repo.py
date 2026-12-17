@@ -81,7 +81,6 @@ class OntologyRepo:
             if len(candidates) >= self.config.ontology_candidate_limit or count < window:
                 return candidates[:self.config.ontology_candidate_limit]
             if window >= maximum:
-                # 제한에 막힌 불완전 검색을 NO_MATCH로 오인하지 않는다.
                 raise OntologyLookupError('SEARCH_WINDOW_EXHAUSTED')
             window = min(window * 2, maximum)
 
@@ -94,29 +93,29 @@ class OntologyRepo:
                 MATCH (activity:Activity {activityId: activity_id})
                       <-[:APPLIES_TO]-(rule:PreparationRule)-[:SUGGESTS]->(action:Action)
                 WHERE activity.status = 'ACTIVE' AND rule.status = 'APPROVED'
-                  AND action.status = 'ACTIVE' AND rule.ownerId IN ['GLOBAL', $owner_id]
+                  AND action.status = 'ACTIVE' AND rule.ownerId = 'GLOBAL'
                 WITH DISTINCT activity, rule, action
                 ORDER BY coalesce(rule.importance, 0) DESC, rule.ruleId, action.actionId
                 LIMIT $limit
                 RETURN activity.activityId AS activity_id_result,
                        rule.ruleId AS rule_id, rule.name AS rule_name, rule.ownerId AS owner_id,
                        rule.version AS version, rule.sourceType AS source_type,
-                       rule.timingRule AS timing_rule, rule.conditionCode AS condition_code,
+                       rule.timingRule AS timing_rule, rule.offsetDays AS offset_days, rule.conditionCode AS condition_code,
                        rule.importance AS importance,
                        action.actionId AS action_id, action.name AS action_name,
                        action.description AS description, action.messageTemplate AS message_template,
                        coalesce(action.templateSlots, []) AS template_slots
             }
             RETURN activity_id_result AS activity_id, rule_id, rule_name, owner_id,
-                   version, source_type, timing_rule, condition_code, importance,
+                   version, source_type, timing_rule, offset_days, condition_code, importance,
                    action_id, action_name, description, message_template, template_slots
             ORDER BY activity_id, coalesce(importance, 0) DESC, rule_id, action_id
-        """, activity_ids=list(dict.fromkeys(activity_ids)), owner_id=owner_id,
+        """, activity_ids=list(dict.fromkeys(activity_ids)),
             limit=self.config.ontology_actions_per_activity)
         try:
             candidates = [RuleActionCandidate.model_validate(dict(row)) for row in rows]
         except ValidationError:
             raise OntologyLookupError("INVALID_GRAPH_DATA") from None
-        if any(c.owner_id not in ("GLOBAL", owner_id) or c.activity_id not in activity_ids for c in candidates):
+        if any(c.owner_id != "GLOBAL" or c.activity_id not in activity_ids for c in candidates):
             raise OntologyLookupError("INVALID_GRAPH_DATA")
         return candidates
