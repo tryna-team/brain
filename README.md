@@ -536,3 +536,29 @@ __pycache__/
 - [x] 추천 항목 시간 맥락 검증과 최종 응답 구성
 - [x] Redis 기반 오래된 추천 요청 후속 처리 차단
 - [x] Spring 서버 내부 API 연동
+
+
+## 프론트 개발용 전체 로컬 환경
+
+backend 레포의 `compose.local.yaml`과 실행 스크립트를 사용합니다. `backend`,
+`brain`, `graph-db`를 같은 상위 폴더에 두고 backend의 `local.env.example`을
+`.env.local`로 복사해 개발용 Upstage 키를 입력하세요.
+
+```bash
+cd ../backend
+bash run-local.sh
+```
+
+Windows PowerShell에서는 backend의 `./run-local.ps1`을 사용합니다.
+이 실행 방식은 Brain의 기존 `.env`를 사용하지 않고 backend의 `.env.local`을 사용합니다.
+서버 간 인증키와 Valkey는 전체 Compose에서 일치시킵니다.
+
+`scripts/init_local_graph.py`는 로컬 Neo4j에서만 실행하는 초기화 도구입니다.
+지식베이스 6개를 의존 순서대로 적재하고, 실제 Upstage passage 임베딩을 저장한 뒤
+벡터 인덱스를 검증합니다. seed 적용 이력과 임베딩 metadata를 이용해 재실행 시
+불필요한 재적재/외부 호출을 건너뜁니다. 기존 seed가 바뀌거나 인덱스 설정이
+다르면 자동 삭제 대신 중단합니다. 초기화를 동시에 여러 번 실행하지 마세요.
+
+그래프 초기화에는 API 사용량이 발생합니다. 지식베이스 텍스트와 추천 테스트 일정이
+Upstage로 전송됩니다. 키는 Git 또는 공개 문서에 올리지 않습니다.
+실행 명령과 실제 API 검증 절차는 backend README를 참고하세요.
