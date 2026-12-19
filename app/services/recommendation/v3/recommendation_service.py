@@ -54,7 +54,7 @@ def recommend(request: RecommendationRequest, *, now: datetime | None = None) ->
             output = normalize_candidate_output(output, retrieval, request.event)
             retained_indices = []
             message, items, warnings = validate_output(output, request.event.start_date, validation_date,
-                                                       retained_indices=retained_indices)
+                                                       retained_indices=retained_indices, request_id=request.request_id)
             if retrieval.mapping_status == 'ERROR' or retrieval.lookup_status == 'ERROR':
                 warnings.append(Issue(code='GRAPH_LOOKUP_FAILED', message='Graph lookup failed; knowledge storage was skipped.'))
             if settings.recommendation_knowledge_write_enabled:

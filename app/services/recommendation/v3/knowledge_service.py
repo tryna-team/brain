@@ -4,7 +4,7 @@ import logging
 from pydantic import ValidationError
 
 from app.schemas.recommendation.knowledge import ItemKnowledge
-from app.services.recommendation.v3.candidates import candidate_map
+from app.services.recommendation.v3.candidates import candidate_map, matches_action_title
 from app.schemas.recommendation.v3.recommendation import Issue, RecommendationActivity
 
 
@@ -56,8 +56,8 @@ def log_knowledge_validation_failure(request, exc):
 
 
 def validate_knowledge(retrieval, output_items, retained_indices, event):
-    available_activities = {a.activity_id for a in retrieval.activities}
-    available_actions = {a.action_id for a in retrieval.actions}
+    available_activities = {a.activity_id for a in retrieval.activities if retrieval.mapping_status == 'MATCHED' and a.activity_id == retrieval.selected_activity_id}
+    available_actions = {a.action_id for a in candidate_map(retrieval).values()}
     candidates = candidate_map(retrieval)
     rows = []
     for index in retained_indices:
@@ -80,6 +80,8 @@ def validate_knowledge(retrieval, output_items, retained_indices, event):
             candidate = candidates.get(item.candidateKey)
             if candidate is None:
                 fail('Candidate key was not provided for this request.', 'candidateKey')
+            if not matches_action_title(raw.get('title'), candidate.action_name):
+                fail('Selected candidate action must not be rewritten.', 'candidateKey')
             if not condition_satisfied(candidate.condition_code, event):
                 fail('Rule condition is not confirmed.', 'candidateKey')
             if candidate.timing_rule != 'BEFORE_EVENT' or candidate.offset_days is None:
@@ -188,12 +190,16 @@ def normalize_candidate_output(output, retrieval, event):
             item = ItemKnowledge.model_validate({key: value for key, value in raw.items()
                 if key != 'title'})
         except ValidationError:
+            if raw.get('candidateKey') is not None:
+                raw.clear()
             continue
         if item.candidateKey is None:
             continue
         candidate = candidates.get(item.candidateKey)
-        if (candidate is None or not condition_satisfied(candidate.condition_code, event)
+        if (candidate is None or not matches_action_title(raw.get('title'), candidate.action_name)
+                or not condition_satisfied(candidate.condition_code, event)
                 or candidate.timing_rule != 'BEFORE_EVENT' or candidate.offset_days is None):
+            raw.clear()
             continue
         raw['candidateKey'] = item.candidateKey
         raw.pop('activity', None)
