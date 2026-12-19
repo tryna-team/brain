@@ -1,0 +1,340 @@
+[
+  {
+    "name": "기간 단서에 따른 조건부 준비",
+    "input": {
+      "currentEvent": {
+        "now": "2027-01-01T12:00:00+09:00",
+        "title": "모임",
+        "startsAt": "2027-03-06T17:00:00+09:00",
+        "endsAt": "2027-03-07T11:00:00+09:00"
+      },
+      "retrievedGraph": {
+        "mapping_status": "NO_MATCH",
+        "lookup_status": "SKIPPED",
+        "activities": [],
+        "candidates": []
+      }
+    },
+    "output": {
+      "message": "외박하는 모임이라면 필요한 물품을 챙겨요.",
+      "items": [
+        {
+          "title": "충전기 챙기기",
+          "offsetDays": 0,
+          "activity": {
+            "activity_id": null,
+            "name": "모임 참석",
+            "description": "모임 참석 활동"
+          },
+          "action": {
+            "action_id": null,
+            "name": "충전기 챙기기",
+            "description": "충전기 챙기기 행동"
+          },
+          "proposal": null
+        },
+        {
+          "title": "갈아입을 옷 챙기기",
+          "offsetDays": 0,
+          "activity": {
+            "activity_id": null,
+            "name": "모임 참석",
+            "description": "모임 참석 활동"
+          },
+          "action": {
+            "action_id": null,
+            "name": "갈아입을 옷 챙기기",
+            "description": "갈아입을 옷 챙기기 행동"
+          },
+          "proposal": null
+        },
+        {
+          "title": "칫솔 챙기기",
+          "offsetDays": 0,
+          "activity": {
+            "activity_id": null,
+            "name": "모임 참석",
+            "description": "모임 참석 활동"
+          },
+          "action": {
+            "action_id": null,
+            "name": "칫솔 챙기기",
+            "description": "칫솔 챙기기 행동"
+          },
+          "proposal": null
+        }
+      ]
+    }
+  },
+  {
+    "name": "자료 준비와 발표 실행 준비",
+    "input": {
+      "currentEvent": {
+        "now": "2027-01-01T12:00:00+09:00",
+        "title": "발표",
+        "startsAt": "2027-04-08T09:00:00+09:00",
+        "location": "강의실",
+        "notes": "발표 자료 작성은 끝났고 10분간 발표한다."
+      },
+      "retrievedGraph": {
+        "mapping_status": "NO_MATCH",
+        "lookup_status": "SKIPPED",
+        "activities": [],
+        "candidates": []
+      }
+    },
+    "output": {
+      "message": "완성한 자료로 발표를 준비해요.",
+      "items": [
+        {
+          "title": "발표 파일 백업하기",
+          "offsetDays": 1,
+          "activity": {
+            "activity_id": null,
+            "name": "발표",
+            "description": "발표 활동"
+          },
+          "action": {
+            "action_id": null,
+            "name": "발표 파일 백업하기",
+            "description": "발표 파일 백업하기 행동"
+          },
+          "proposal": null
+        },
+        {
+          "title": "시간을 재며 발표 연습하기",
+          "offsetDays": 2,
+          "activity": {
+            "activity_id": null,
+            "name": "발표",
+            "description": "발표 활동"
+          },
+          "action": {
+            "action_id": null,
+            "name": "시간을 재며 발표 연습하기",
+            "description": "시간을 재며 발표 연습하기 행동"
+          },
+          "proposal": null
+        }
+      ]
+    }
+  },
+  {
+    "name": "제공된 날씨만 사용",
+    "input": {
+      "currentEvent": {
+        "now": "2027-01-01T12:00:00+09:00",
+        "title": "야외 촬영",
+        "startsAt": "2027-05-15T14:00:00+09:00",
+        "location": "공원",
+        "notes": "카메라 지참",
+        "weatherContext": "촬영 시간대 비 예보"
+      },
+      "retrievedGraph": {
+        "mapping_status": "NO_MATCH",
+        "lookup_status": "SKIPPED",
+        "activities": [],
+        "candidates": []
+      }
+    },
+    "output": {
+      "message": "비에 젖지 않도록 준비해요.",
+      "items": [
+        {
+          "title": "우산 챙기기",
+          "offsetDays": 0,
+          "activity": {
+            "activity_id": null,
+            "name": "야외 촬영",
+            "description": "야외 촬영 활동"
+          },
+          "action": {
+            "action_id": null,
+            "name": "우산 챙기기",
+            "description": "우산 챙기기 행동"
+          },
+          "proposal": null
+        },
+        {
+          "title": "카메라 방수 커버 챙기기",
+          "offsetDays": 0,
+          "activity": {
+            "activity_id": null,
+            "name": "야외 촬영",
+            "description": "야외 촬영 활동"
+          },
+          "action": {
+            "action_id": null,
+            "name": "카메라 방수 커버 챙기기",
+            "description": "카메라 방수 커버 챙기기 행동"
+          },
+          "proposal": null
+        }
+      ]
+    }
+  },
+  {
+    "name": "온라인 일정은 외박으로 해석하지 않음",
+    "input": {
+      "currentEvent": {
+        "now": "2027-01-01T12:00:00+09:00",
+        "title": "온라인 게임 대회",
+        "startsAt": "2027-06-12T22:00:00+09:00",
+        "endsAt": "2027-06-13T02:00:00+09:00"
+      },
+      "retrievedGraph": {
+        "mapping_status": "NO_MATCH",
+        "lookup_status": "SKIPPED",
+        "activities": [],
+        "candidates": []
+      }
+    },
+    "output": {
+      "message": "대회에 사용할 환경을 준비해요.",
+      "items": [
+        {
+          "title": "게임 업데이트 확인하기",
+          "offsetDays": 0,
+          "activity": {
+            "activity_id": null,
+            "name": "온라인 대회 참가",
+            "description": "온라인 대회 참가 활동"
+          },
+          "action": {
+            "action_id": null,
+            "name": "게임 업데이트 확인하기",
+            "description": "게임 업데이트 확인하기 행동"
+          },
+          "proposal": null
+        },
+        {
+          "title": "헤드셋 연결 확인하기",
+          "offsetDays": 0,
+          "activity": {
+            "activity_id": null,
+            "name": "온라인 대회 참가",
+            "description": "온라인 대회 참가 활동"
+          },
+          "action": {
+            "action_id": null,
+            "name": "헤드셋 연결 확인하기",
+            "description": "헤드셋 연결 확인하기 행동"
+          },
+          "proposal": null
+        }
+      ]
+    }
+  },
+  {
+    "name": "한 개로 충분한 일정",
+    "input": {
+      "currentEvent": {
+        "now": "2027-01-01T12:00:00+09:00",
+        "title": "친구와 약속",
+        "startsAt": "2027-02-20T14:00:00+09:00",
+        "notes": "시간은 정했고 만날 장소만 정하면 된다."
+      },
+      "retrievedGraph": {
+        "mapping_status": "NO_MATCH",
+        "lookup_status": "SKIPPED",
+        "activities": [],
+        "candidates": []
+      }
+    },
+    "output": {
+      "message": "만날 장소를 정해요.",
+      "items": [
+        {
+          "title": "만날 장소 정하기",
+          "offsetDays": 1,
+          "activity": {
+            "activity_id": null,
+            "name": "사람과의 만남",
+            "description": "사람과의 만남 활동"
+          },
+          "action": {
+            "action_id": null,
+            "name": "만날 장소 정하기",
+            "description": "만날 장소 정하기 행동"
+          },
+          "proposal": null
+        }
+      ]
+    }
+  },
+  {
+    "name": "기존 후보 선택 후 독립적인 행동 보충",
+    "input": {
+      "currentEvent": {
+        "now": "2027-01-01T12:00:00+09:00",
+        "title": "프로젝트 회의",
+        "startsAt": "2027-06-20T14:00:00+09:00",
+        "notes": "안건을 논의하고 각자 진행 상황과 막힌 문제를 공유한다."
+      },
+      "retrievedGraph": {
+        "mapping_status": "MATCHED",
+        "lookup_status": "FOUND",
+        "activities": [],
+        "candidates": [
+          {
+            "candidateKey": "c1",
+            "activity": "회의 참여",
+            "action": "논의할 안건 정리",
+            "action_id": "example_action",
+            "rule": "회의 전 안건 정리",
+            "timing_rule": "BEFORE_EVENT",
+            "offset_days": 1,
+            "timing_eligible": true,
+            "condition_code": null,
+            "condition_eligible": true
+          }
+        ]
+      }
+    },
+    "output": {
+      "message": "안건과 진행 상황을 정리해요.",
+      "items": [
+        {
+          "title": "논의할 안건 정리",
+          "candidateKey": "c1"
+        },
+        {
+          "title": "진행 상황 요약하기",
+          "offsetDays": 1,
+          "activity": {
+            "activity_id": null,
+            "name": "회의 참여",
+            "description": "회의 참여 활동"
+          },
+          "action": {
+            "action_id": null,
+            "name": "진행 상황 요약하기",
+            "description": "진행 상황 요약하기 행동"
+          },
+          "proposal": null
+        }
+      ]
+    }
+  },
+  {
+    "name": "남은 준비가 없는 경우",
+    "input": {
+      "currentEvent": {
+        "now": "2027-01-01T12:00:00+09:00",
+        "title": "온라인 설명회",
+        "startsAt": "2027-06-20T14:00:00+09:00",
+        "notes": "접속 링크와 장비 확인 완료. 추가 준비물이나 제출 자료 없음."
+      },
+      "retrievedGraph": {
+        "mapping_status": "NO_MATCH",
+        "lookup_status": "SKIPPED",
+        "activities": [],
+        "candidates": []
+      }
+    },
+    "output": {
+      "message": null,
+      "items": []
+    }
+  }
+]
