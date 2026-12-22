@@ -8,15 +8,19 @@ from app.schemas.recommendation.v3.recommendation import (
     HARNESS_VERSION, Issue, Processing, RecommendationRequest, RecommendationResponse,
 )
 from app.services.recommendation.v3.llm_service import HarnessError, HarnessLLMService
-from app.services.recommendation.v3.prompt import build_messages
+from app.services.recommendation.v3.prompt import build_generation_input
 from app.services.recommendation.v3.result_service import validate_output
 from app.services.recommendation.ontology_retrieval_service import OntologyRetrievalService
-from app.services.recommendation.v3.knowledge_service import process_knowledge, attach_item_metadata, normalize_candidate_output
+from app.services.recommendation.v3.knowledge_service import process_knowledge, normalize_candidate_output
 from app.graph.repositories.knowledge_repo import KnowledgeRepo
 from app.graph.neo4j_client import neo4j_client
 from app.core.config import settings
 
 logger = logging.getLogger(__name__)
+
+
+def knowledge_repository():
+    return KnowledgeRepo(neo4j_client.driver, settings)
 
 
 def recommend(request: RecommendationRequest, *, now: datetime | None = None) -> RecommendationResponse:
@@ -45,7 +49,8 @@ def recommend(request: RecommendationRequest, *, now: datetime | None = None) ->
         else:
             graph_lookup_attempted = True
             retrieval = OntologyRetrievalService().search(request.event, request.owner_id)
-            output, llm_ms = service.generate(build_messages(request, now, retrieval))
+            messages, schema = build_generation_input(request, now, retrieval)
+            output, llm_ms = service.generate(messages, schema=schema)
             attempts = 1
             validation_date = (
                 datetime.now(timezone.utc).astimezone(ZoneInfo(request.event.timezone)).date()
@@ -57,19 +62,8 @@ def recommend(request: RecommendationRequest, *, now: datetime | None = None) ->
                                                        retained_indices=retained_indices, request_id=request.request_id)
             if retrieval.mapping_status == 'ERROR' or retrieval.lookup_status == 'ERROR':
                 warnings.append(Issue(code='GRAPH_LOOKUP_FAILED', message='Graph lookup failed; knowledge storage was skipped.'))
-            if settings.recommendation_knowledge_write_enabled:
-                warnings.extend(process_knowledge(request, output, retrieval, retained_indices,
-                    lambda: KnowledgeRepo(neo4j_client.driver, settings)))
-            else:
-                from app.services.recommendation.v3.knowledge_service import validate_knowledge, log_knowledge_validation_failure
-                from pydantic import ValidationError
-                try:
-                    validate_knowledge(retrieval, output.items, retained_indices, request.event)
-                except (ValidationError, ValueError, TypeError, KeyError) as exc:
-                    log_knowledge_validation_failure(request, exc)
-                    warnings.append(Issue(code='INVALID_KNOWLEDGE_OUTPUT', message='Knowledge references failed validation.'))
-                warnings.append(Issue(code='KNOWLEDGE_STORAGE_DISABLED', message='Knowledge storage is disabled.'))
-            attach_item_metadata(items, output, retrieval, retained_indices, request.event)
+            factory = knowledge_repository if settings.recommendation_knowledge_write_enabled else None
+            warnings.extend(process_knowledge(request, output, retrieval, retained_indices, factory, items=items))
             response = RecommendationResponse(**common,
                 status=("PARTIAL" if warnings else "READY") if items else "EMPTY",
                 message=message, items=items, warnings=warnings,

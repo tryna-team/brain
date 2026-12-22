@@ -1,4 +1,4 @@
-"""수동 승인 전 PENDING 지식 저장. 모든 쓰기는 한 트랜잭션으로 처리한다."""
+from dataclasses import dataclass
 import hashlib
 import json
 import unicodedata
@@ -8,6 +8,13 @@ REQUIRED_CONSTRAINTS = {
     'Activity': 'activityId', 'Action': 'actionId',
     'PreparationRule': 'ruleId', 'RecommendationProposalBatch': 'requestKey',
 }
+
+
+@dataclass(frozen=True)
+class StorageResult:
+    outcome: str
+    created: int = 0
+    duplicates: int = 0
 
 
 class KnowledgeWriteError(Exception):
@@ -59,7 +66,8 @@ class KnowledgeRepo:
         if batch['inputHash'] != fingerprint:
             raise KnowledgeWriteError('KNOWLEDGE_REQUEST_CONFLICT')
         if batch['state'] == 'COMMITTED':
-            return 'ALREADY_STORED'
+            return StorageResult('ALREADY_STORED')
+        created = 0
         for entry in plan:
             activity_id = KnowledgeRepo.resolve_node(tx, 'Activity', 'activityId', entry['activity'])
             action_id = KnowledgeRepo.resolve_node(tx, 'Action', 'actionId', entry['action'])
@@ -79,7 +87,7 @@ class KnowledgeRepo:
                 continue
             rule_id = 'proposal_rule_' + digest(['GLOBAL', activity_id, action_id,
                 rule['timing_rule'], rule['offset_days'], rule['condition_code']])
-            row = tx.run('''
+            result = tx.run('''
                 MATCH (activity:Activity {activityId: $activity_id}), (action:Action {actionId: $action_id})
                 MERGE (rule:PreparationRule {ruleId: $rule_id})
                 ON CREATE SET rule.name = $name, rule.status = 'PENDING', rule.ownerId = $owner,
@@ -89,7 +97,9 @@ class KnowledgeRepo:
                 RETURN rule.status AS status, rule.ownerId AS owner,
                     rule.timingRule AS timing, rule.offsetDays AS offset, rule.conditionCode AS condition
             ''', activity_id=activity_id, action_id=action_id, rule_id=rule_id, owner='GLOBAL',
-                name=rule['name'], timing=rule['timing_rule'], offset=rule['offset_days'], condition=rule['condition_code']).single()
+                name=rule['name'], timing=rule['timing_rule'], offset=rule['offset_days'], condition=rule['condition_code'])
+            row = result.single()
+            created += result.consume().counters.nodes_created
             if not row or row['status'] not in ('PENDING', 'APPROVED') or row['owner'] != 'GLOBAL':
                 raise KnowledgeWriteError('KNOWLEDGE_CONFLICT')
             if (row['timing'], row['offset'], row['condition']) != (rule['timing_rule'], rule['offset_days'], rule['condition_code']):
@@ -115,7 +125,7 @@ class KnowledgeRepo:
             ''', activity=activity_id, action=action_id, rule=rule_id).consume()
         tx.run('''MATCH (batch:RecommendationProposalBatch {requestKey: $key})
                   SET batch.state = 'COMMITTED', batch.completedAt = datetime()''', key=key).consume()
-        return 'STORED'
+        return StorageResult('STORED' if created else 'DUPLICATE', created, len(plan) - created)
 
     @staticmethod
     def resolve_node(tx, label, id_property, choice):
@@ -145,7 +155,7 @@ class KnowledgeRepo:
         row = tx.run(f'''
             MERGE (n:{label} {{{id_property}: $id}})
             ON CREATE SET n.name = $name, n.description = $description, n.canonicalName = $canonical,
-                          n.status = 'PENDING', n.sourceType = 'LLM_PROPOSED', n.createdAt = datetime(){extras}
+                          n.status = 'PENDING', n.ownerId = 'GLOBAL', n.sourceType = 'LLM_PROPOSED', n.createdAt = datetime(){extras}
             RETURN n.status AS status
         ''', id=node_id, name=choice['name'], description=choice['description'], canonical=name_key).single()
         if row['status'] not in ('ACTIVE', 'PENDING'):

@@ -93,6 +93,7 @@ class OntologyRepo:
                 MATCH (activity:Activity {activityId: activity_id})
                       <-[:APPLIES_TO]-(rule:PreparationRule)-[:SUGGESTS]->(action:Action)
                 WHERE activity.status = 'ACTIVE' AND rule.status = 'APPROVED'
+                  AND coalesce(rule.conditionCode, '') <> 'UNSUPPORTED'
                   AND action.status = 'ACTIVE' AND rule.ownerId = 'GLOBAL'
                 WITH DISTINCT activity, rule, action
                 ORDER BY coalesce(rule.importance, 0) DESC, rule.ruleId, action.actionId

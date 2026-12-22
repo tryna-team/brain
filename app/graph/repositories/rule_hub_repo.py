@@ -16,6 +16,7 @@ class RuleHubRepo:
         MATCH (act:Activity {code: $activity_code})
         MATCH (rule:PreparationRule)-[:APPLIES_TO]->(act)
         WHERE rule.status = 'APPROVED'
+          AND coalesce(rule.conditionCode, '') <> 'UNSUPPORTED'
         
         MATCH (rule)-[:SUGGESTS]->(action:Action)
         OPTIONAL MATCH (rule)-[:TARGETS]->(item:Item)

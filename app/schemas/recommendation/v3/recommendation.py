@@ -117,7 +117,7 @@ class HarnessItem(Model):
     activity: JsonValue = None
     action: JsonValue = None
     candidateKey: JsonValue = None
-    proposal: JsonValue = None
+    conditionCode: JsonValue = None
 
 
 class RecommendationActivity(Model):

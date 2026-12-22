@@ -12,8 +12,6 @@ from app.services.recommendation.v3.llm_service import HarnessError
 
 def _validate_output(output: RawHarnessOutput, start_date: date, today: date, *, retained_indices: list[int] | None = None, exclusions=None):
     if not output.items:
-        if output.message is not None:
-            raise HarnessError("INVALID_OUTPUT", "Empty items require a null message.")
         return None, [], []
     if not output.message or not output.message.strip() or '\n' in output.message.strip():
         raise HarnessError("INVALID_OUTPUT", "Items require one non-empty message line.")
@@ -30,7 +28,7 @@ def _validate_output(output: RawHarnessOutput, start_date: date, today: date, *,
         except (ValidationError, ValueError, OverflowError) as exc:
             detail = {'index': index, 'reason': 'INVALID_ITEM'}
             if isinstance(exc, ValidationError):
-                known = {'title', 'offsetDays', 'offset_days', 'candidateKey', 'activity', 'action', 'proposal'}
+                known = {'title', 'offsetDays', 'offset_days', 'candidateKey', 'activity', 'action', 'conditionCode'}
                 detail['errors'] = [{'loc': [x if isinstance(x, int) or x in known else '<unknown_field>' for x in e['loc']], 'type': e['type']}
                     for e in exc.errors(include_input=False, include_context=False, include_url=False)]
             else:
@@ -78,6 +76,7 @@ def validate_output(output: RawHarnessOutput, start_date: date, today: date, *,
     finally:
         logging.getLogger('uvicorn.error').info('recommendation_item_counts %s', json.dumps({
             'requestId': request_id, 'generatedCount': len(output.items),
+            'emptyMessageCleared': not output.items and output.message is not None,
             'excludedCount': len(exclusions), 'returnedCount': result_count,
             'unprocessedCount': len(output.items) - len(exclusions) - result_count,
             'exclusionCounts': dict(Counter(e['reason'] for e in exclusions)),
