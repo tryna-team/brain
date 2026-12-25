@@ -1,15 +1,21 @@
-"""Only a confidently mapped activity may back an existing recommendation."""
 import unicodedata
+
+
+def matched_activities(retrieval):
+    if retrieval.mapping_status != 'MATCHED' or retrieval.lookup_status == 'ERROR':
+        return {}
+    return {a.activity_id: a for a in retrieval.activities
+            if a.activity_id == retrieval.selected_activity_id}
 
 
 def candidate_map(retrieval):
     if retrieval.mapping_status != 'MATCHED' or retrieval.lookup_status != 'FOUND':
         return {}
     selected = retrieval.selected_activity_id
-    if selected is None or selected not in {a.activity_id for a in retrieval.activities}:
+    if selected not in matched_activities(retrieval):
         return {}
     return {f'c{index + 1}': row for index, row in enumerate(retrieval.actions)
-            if row.activity_id == selected}
+            if row.activity_id == selected and row.condition_code != 'UNSUPPORTED'}
 
 
 def matches_action_title(title, action_name):

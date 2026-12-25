@@ -9,7 +9,6 @@ from pydantic import ValidationError
 from app.core.config import settings
 from app.core.upstage_key_pool import upstage_key_pool
 from app.schemas.recommendation.v3.recommendation import RawHarnessOutput
-from app.schemas.recommendation.structured_output import generation_schema
 from app.services.recommendation.v3.error_diagnostics import provider_error_details
 
 logger = logging.getLogger(__name__)
@@ -36,7 +35,7 @@ class HarnessLLMService:
         self.model = settings.upstage_chat_model
         self.timeout = settings.upstage_chat_timeout_seconds
 
-    def generate(self, messages: list[dict[str, str]]) -> tuple[RawHarnessOutput, int]:
+    def generate(self, messages: list[dict[str, str]], *, schema: dict) -> tuple[RawHarnessOutput, int]:
         key = upstage_key_pool.acquire()
         if key is None:
             raise HarnessError("NOT_CONFIGURED", "Upstage API key is not configured.", attempts=0)
@@ -47,7 +46,7 @@ class HarnessLLMService:
                 headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"},
                 json={"model": self.model, "messages": messages, "stream": False,
                       "response_format": {"type": "json_schema", "json_schema": {
-                          "name": "recommendation_v3", "strict": True, "schema": generation_schema()}}},
+                          "name": "recommendation_v3", "strict": True, "schema": schema}}},
                 timeout=self.timeout,
             )
             response.raise_for_status()
