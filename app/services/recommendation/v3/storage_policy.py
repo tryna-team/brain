@@ -1,4 +1,3 @@
-"""사용자에게 표시할 추천 중 공유 가능한 준비 규칙만 구성한다."""
 import re
 import unicodedata
 
@@ -20,40 +19,66 @@ def compact(text):
     return ''.join(unicodedata.normalize('NFKC', text).casefold().split())
 
 
+PERSON_NAME = re.compile(
+    r'([가-힣A-Za-z]{2,20}?)\s{0,3}(?:이랑|랑|와|과|님|씨|에게|한테)(?=\W|$)'
+)
+
+IDENTIFYING_DATA = re.compile(
+    r'@|https?://|www\.|비밀번호|연락처:'
+    r'|(?:예약|주문|인증|회원|고객|접수|운송장|계좌)번호[:#-]?[a-z0-9-]*\d'
+    r'|(?:전화|연락처)[:#-]?\d{3,}'
+    r'|(?:\+82[-.]?|0)\(?\d{1,3}\)?[-.]?\d{3,4}[-.]?\d{4}'  # 전화번호
+    r'|\d{3,4}[-.]\d{4}|\d{6}-\d{7}|\d{8,}'
+    r'|(?<!\d)(?:\d{2,4}[-./])?(?:0?[1-9]|1[0-2])[-/](?:0?[1-9]|[12]\d|3[01])(?!\d)'
+    r'|\d{2,4}\.\d{1,2}\.\d{1,2}|\d{4}년|\d월|\d일(?!간|동안)|\d시(?!간)'
+    r'|(?<!\d)\d{1,2}:\d{2}(?!\d)'
+)
+
+
 def contains_specific_data(request, fields):
-    # 명시적 위치, 연락처, 날짜, 동행자 등 식별 가능한 단서를 보수적으로 차단한다.
-    event = request.event
-    locations = [event.place, request.origin, *(e.place for e in request.nearby_events)]
+    locations = [request.origin]
+    sources = [request.original_text, request.user_context]
+    for event in (request.event, *request.nearby_events):
+        locations.append(event.place)
+        sources.extend((event.title, event.description))
     for context in (request.weather_context, request.map_context):
         if context:
             locations.append(context.location)
-    if request.parsing_result:
-        locations.append(request.parsing_result.place_candidate)
-    source = ' '.join(filter(None, [event.title, event.description, request.original_text]))
-    names = re.findall(r'([가-힣A-Za-z]{2,20}?)\s{0,3}(?:이랑|랑|와|과|님|씨)(?=\s|$)', source)
-    tokens = [compact(t) for t in locations + names if t and t.strip()]
+            sources.append(context.summary)
+    parsed = request.parsing_result
+    if parsed:
+        locations.append(parsed.place_candidate)
+        sources.extend((parsed.event_title, *parsed.to_embedding))
+        for warning in parsed.warnings:
+            sources.extend((warning.code, warning.message))
+
+    tokens = {compact(t) for t in locations if t and t.strip()}
+    for source in sources + locations:
+        if source:
+            tokens.update(compact(name) for name in PERSON_NAME.findall(unicodedata.normalize('NFKC', source)))
     for field in fields:
         text = compact(field)
-        if any(token in text for token in tokens):
-            return True
-        if re.search(r'@|https?://|www\.|\d{2,}|\d[월일시]|비밀번호|연락처[:：]', text):
+        if IDENTIFYING_DATA.search(text) or any(token in text for token in tokens):
             return True
     return False
 
 
 def build_entry(request: RecommendationRequest, item: ItemKnowledge):
-    """기존 후보와 조건이 불확실한 추천은 표시만 하고 전역 규칙으로 만들지 않는다."""
     if item.candidateKey is not None:
         return None, 'EXISTING_CANDIDATE'
     if item.conditionCode is None:
         return None, 'MISSING_CONDITION_CODE'
     code = None if item.conditionCode == 'NONE' else item.conditionCode
-    # 미확정 조건은 검토용으로만 보존한다. 추천 시에는 계속 불충족으로 처리한다.
     if code != 'UNSUPPORTED' and not condition_satisfied(code, request.event):
         return None, 'UNCONFIRMED_CONDITION'
 
     activity, action = item.activity, item.action
-    if contains_specific_data(request, (activity.name, activity.description, action.name, action.description)):
+    fields = [activity.name, action.name]
+    if activity.activity_id is None:
+        fields.append(activity.description)
+    if action.action_id is None:
+        fields.append(action.description)
+    if contains_specific_data(request, fields):
         return None, 'SPECIFIC_DATA'
     if compact(activity.name) == compact(action.name):
         return None, 'GENERIC_KNOWLEDGE'
